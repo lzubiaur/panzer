@@ -30,7 +30,7 @@ h2 { color: #fff; margin: 28px 0 6px }
 </style>
 <p>Bracketed codes such as [8100] are kanji from the movie's own font: the
 picture shows them. Kana are drawn as boxes: read them in the text column.
-Use the movie and line numbers with: replace IMAGE LINE TEXT OUTPUT --movie N</p>
+Use the movie and line numbers in the CSV file given to: replace IMAGE CSV OUTPUT</p>
 """
 
 

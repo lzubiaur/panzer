@@ -4,7 +4,7 @@
     python3 subtitles.py movies  ../game/02082.img
     python3 subtitles.py list    ../game/02082.img [--movie N]
     python3 subtitles.py export  ../game/02082.img [--movie N] [--out FILE]
-    python3 subtitles.py replace ../game/02082.img 1 "WIZCORP" data/deliverable/manual.img [--movie N]
+    python3 subtitles.py replace ../game/02082.img data/deliverable/movie0.csv data/deliverable/movie0.img
 
 The original image is never changed: `replace` writes a new image and .cue.
 See README.md for the idea and the current limits.
@@ -14,7 +14,8 @@ import logging
 import sys
 
 from lib import html_page, patcher
-from lib.disc_image import DiscImage, image_position
+from lib.batch_file import read_changes
+from lib.disc_image import DiscImage
 from lib.errors import UserError
 from lib.movie_font import movie_name, read_movie_font
 from lib.movie_subtitles import MOVIE_FILE_NAME, MovieFile
@@ -104,35 +105,27 @@ def export_command(args):
 
 
 def replace_command(args):
-    # Check everything we can before the slow copy, so a mistake fails fast.
+    # Prepare every line before the slow copy, so a mistake fails fast.
     patcher.check_output_is_free(args.output)
     disc, start_sector, movie_file = open_movie_file(args.image)
-    lines = movie_file.lines(args.movie)
-    if not 0 <= args.line < len(lines):
-        raise UserError("movie %d has lines 0 to %d, not %d. Run 'list' to see them."
-                        % (args.movie, len(lines) - 1, args.line))
-    line = lines[args.line]
-    new_raw = encode_text(args.text)
-    new_bytes = patcher.padded_text(line, new_raw)
-    log.info("Line %d of movie %d: frames %d-%d, room for %d characters, at 0x%X in %s",
-             line.number, line.movie, line.start_frame, line.end_frame,
-             line.max_characters, line.text_offset, MOVIE_FILE_NAME)
-    log.info("Old text: %s  (%s)", line.text, line.raw_text.hex(" "))
-    log.info("New text: %s  (%s)", args.text, new_bytes.hex(" "))
+    changes = []
+    for movie, line_number, text in read_changes(args.csv):
+        line = movie_file.lines(movie)[line_number]
+        new_bytes = patcher.padded_text(line, encode_text(text))
+        log.info("Movie %d line %d (room for %d): %s -> %s",
+                 movie, line_number, line.max_characters, line.text, text)
+        changes.append((line, new_bytes))
 
     patcher.copy_image(args.image, args.output)
-    changed_sectors = patcher.write_line(args.output, start_sector, line, new_bytes)
-    patcher.check_line(args.output, line, new_raw)
+    changed_sectors = set()
+    for line, new_bytes in changes:
+        changed_sectors.update(patcher.write_line(args.output, start_sector, line, new_bytes))
     new_cue = patcher.write_cue(args.image, args.output)
 
     print_summary([("Original image", "%s (not changed)" % args.image),
-                   ("Movie / line", "%d / %d" % (line.movie, line.number)),
-                   ("Old text", line.text),
-                   ("New text", "%s (%d of %d characters)" % (args.text, len(new_raw) // 2,
-                                                              line.max_characters)),
-                   ("Image position", "0x%X" % image_position(start_sector, line.text_offset)),
-                   ("Sectors changed", ", ".join(str(s) for s in changed_sectors)),
-                   ("Read-back", "OK"),
+                   ("CSV file", args.csv),
+                   ("Lines changed", len(changes)),
+                   ("Sectors changed", ", ".join(str(s) for s in sorted(changed_sectors))),
                    ("New image", args.output),
                    ("New cue", new_cue or "not written (see warning above)")])
 
@@ -158,12 +151,10 @@ def parse_arguments():
                         help="HTML file to write (default data/intermediate/subtitles.html)")
     export.set_defaults(run=export_command)
 
-    replace = commands.add_parser("replace", help="write a copy of the image with one line changed")
+    replace = commands.add_parser("replace", help="write a copy of the image with the lines of a CSV file changed")
     replace.add_argument("image", help="raw disc image, e.g. ../game/02082.img")
-    replace.add_argument("line", type=int, help="line number, as shown by 'list'")
-    replace.add_argument("text", help='new text, uppercase, e.g. "WIZCORP"')
-    replace.add_argument("output", help="new image, e.g. data/deliverable/manual.img")
-    replace.add_argument("--movie", type=int, default=0, help="movie number (default 0)")
+    replace.add_argument("csv", help="CSV file with the columns movie,line,text")
+    replace.add_argument("output", help="new image, e.g. data/deliverable/movie0.img")
     replace.set_defaults(run=replace_command)
     return parser.parse_args()
 

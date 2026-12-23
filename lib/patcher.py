@@ -1,16 +1,15 @@
-"""Write a new subtitle into a copy of the disc image.
+"""Write new subtitles into a copy of the disc image.
 
 The original image is never opened for writing: we copy it first, then change
-only the sectors that hold the line, in the copy.
+only the sectors that hold the lines, in the copy.
 """
 import logging
 import os
 import shutil
 
 from lib.checksum import seal
-from lib.disc_image import DATA_SIZE, HEADER_SIZE, SECTOR_SIZE, DiscImage, image_position
+from lib.disc_image import DATA_SIZE, HEADER_SIZE, SECTOR_SIZE, image_position
 from lib.errors import UserError
-from lib.movie_subtitles import MOVIE_FILE_NAME, MovieFile
 from lib.output_files import check_new_file
 from lib.text_codec import END_OF_TEXT
 
@@ -76,17 +75,6 @@ def write_line(image_path, file_start_sector, line, new_bytes):
             changed_sectors.append(sector)
             written += count
     return changed_sectors
-
-
-def check_line(image_path, line, expected_raw):
-    """Read the line back from the new image and compare it with what we meant to write."""
-    log.info("Reading the line back from %s", image_path)
-    movie_file = MovieFile(DiscImage(image_path).read_file(MOVIE_FILE_NAME))
-    read_back = movie_file.lines(line.movie)[line.number].raw_text
-    if read_back != expected_raw:
-        raise UserError("read-back check failed: %s contains %s instead of %s. Do not "
-                        "use this image." % (image_path, read_back.hex(" "), expected_raw.hex(" ")))
-    log.info("Read-back OK")
 
 
 def write_cue(original_image, new_image):

@@ -12,9 +12,9 @@ with one line replaced, for testing in the Yabasanshiro emulator. Python 3.8+, s
   one 8-byte record per line (start frame, end frame, pointer to the text).
 - Text uses 2 bytes per character: `80 xx` comes from the shared font (kana,
   A-Z, 0-9), and `81 xx` from the movie's own font (kanji, shown as `[81xx]`).
-- To replace a line, we copy the image, write the new text over the old one,
-  fill the rest with `00`, recompute the checksums of the changed sectors,
-  read the text back to check it, and write a matching `.cue`.
+- To replace lines, we copy the image once, write each new text over the old
+  one, fill the rest with `00`, recompute the checksums of the changed
+  sectors, and write a matching `.cue`.
 
 ## Folders
 | Folder | Contents |
@@ -28,7 +28,7 @@ with one line replaced, for testing in the Yabasanshiro emulator. Python 3.8+, s
 python3 subtitles.py movies  ../game/02082.img
 python3 subtitles.py list    ../game/02082.img [--movie N]
 python3 subtitles.py export  ../game/02082.img [--movie N] [--out FILE]
-python3 subtitles.py replace ../game/02082.img 1 "WIZCORP" data/deliverable/manual.img [--movie N]
+python3 subtitles.py replace ../game/02082.img data/deliverable/movie0.csv data/deliverable/movie0.img
 ```
 - `movies`: each movie number, its number of lines and its first line.
 - `list`: the lines of one movie (default 0): line number, start and end
@@ -36,8 +36,15 @@ python3 subtitles.py replace ../game/02082.img 1 "WIZCORP" data/deliverable/manu
 - `export`: an HTML page (default `data/intermediate/subtitles.html`) with each
   line drawn using the movie's font, next to its text. All movies, or one
   with `--movie`. Use it to read the kanji, shown as `[81xx]` elsewhere.
-- `replace`: writes `manual.img` and `manual.cue`. Load the `.cue` in the
-  emulator. The original image is never changed.
+- `replace`: writes `movie0.img` and `movie0.cue` with every line of the CSV
+  file changed. Load the `.cue` in the emulator. The original image is never
+  changed. The CSV file has a header row, then one row per line to change
+  (other columns are ignored):
+  ```
+  movie,line,text
+  0,0,THIS IT?
+  0,1,ALL CLEAR
+  ```
 
 Each command logs its steps and ends with a summary. To also save the output
 to `data/intermediate/run.log` (replaced on each run), use `run.sh` with the
@@ -53,7 +60,8 @@ bash run.sh list ../game/02082.img
 | `lib/disc_image.py` | reads sectors and files from the raw image |
 | `lib/movie_subtitles.py` | finds the movies and lines in `MOVIE.DAT` |
 | `lib/text_codec.py` | converts text bytes to readable text and back |
-| `lib/patcher.py` | writes the new line into a copy of the image |
+| `lib/batch_file.py` | reads the CSV file of new lines |
+| `lib/patcher.py` | writes the new lines into a copy of the image |
 | `lib/movie_font.py` | movie names, and the kanji pictures of each movie's font |
 | `lib/html_page.py` | draws the lines as PNG pictures and builds the page |
 | `lib/output_files.py` | refuses to overwrite an output file |
@@ -72,6 +80,10 @@ bash run.sh list ../game/02082.img
   for the others, kanji are boxes too.
 - Only tested in an emulator, not on real hardware.
 - An existing output file is never overwritten: delete it or choose another name.
+- The CSV file is barely checked: it fails only when malformed, when a text is
+  too long or has lowercase letters (or characters outside the font). A wrong
+  movie or line number stops with a Python error. If a line is listed twice,
+  the last row wins.
 
 ## TODO
 - Lowercase letters (the game's font has none).
