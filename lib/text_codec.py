@@ -14,6 +14,7 @@ A few lines also contain a 1-byte code (a byte below 80), shown as {01}.
 from lib.errors import UserError
 
 SHARED_FONT = 0x80
+MOVIE_FONT = 0x81
 END_OF_TEXT = 0x00
 TWO_BYTE_LIMIT = 0x80     # a first byte from 80 up starts a 2-byte character
 
@@ -52,22 +53,32 @@ def read_text(data, offset):
     return data[offset:end]
 
 
+def split_characters(raw):
+    """Cut text bytes into characters, for example 81 00 80 2E -> [81 00, 80 2E]."""
+    characters = []
+    position = 0
+    while position < len(raw):
+        size = character_size(raw[position])
+        characters.append(raw[position:position + size])
+        position += size
+    return characters
+
+
+def decode_character(character):
+    """One character as readable text: 80 2E -> "も", 81 00 -> "[8100]", 01 -> "{01}"."""
+    if len(character) == 1:
+        return "{%02X}" % character[0]
+    first_byte, code = character[0], character[1]
+    if first_byte == SHARED_FONT and code < SHARED_SIZE:
+        return SHARED[code]
+    return "[%02X%02X]" % (first_byte, code)
+
+
 def decode_text(raw):
     """Readable text, for example b"\\x81\\x00\\x80\\x2e" -> "[8100]も"."""
     text = ""
-    position = 0
-    while position < len(raw):
-        first_byte = raw[position]
-        if character_size(first_byte) == 1:
-            text += "{%02X}" % first_byte
-            position += 1
-            continue
-        code = raw[position + 1] if position + 1 < len(raw) else 0
-        if first_byte == SHARED_FONT and code < SHARED_SIZE:
-            text += SHARED[code]
-        else:
-            text += "[%02X%02X]" % (first_byte, code)
-        position += 2
+    for character in split_characters(raw):
+        text += decode_character(character)
     return text
 
 

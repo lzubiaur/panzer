@@ -11,24 +11,21 @@ from lib.checksum import seal
 from lib.disc_image import DATA_SIZE, HEADER_SIZE, SECTOR_SIZE, DiscImage, image_position
 from lib.errors import UserError
 from lib.movie_subtitles import MOVIE_FILE_NAME, MovieFile
+from lib.output_files import check_new_file
 from lib.text_codec import END_OF_TEXT
 
 log = logging.getLogger(__name__)
 
 
 def cue_path_for(image_path):
-    """The .cue file that goes with an image: data/game/02082.img -> data/game/02082.cue"""
+    """The .cue file that goes with an image: ../game/02082.img -> ../game/02082.cue"""
     return os.path.splitext(image_path)[0] + ".cue"
 
 
 def check_output_is_free(output_path):
-    """Refuse to overwrite anything, and refuse a folder that does not exist."""
-    for path in (output_path, cue_path_for(output_path)):
-        if os.path.exists(path):
-            raise UserError("%s already exists. Delete it or choose another output name." % path)
-    folder = os.path.dirname(output_path) or "."
-    if not os.path.isdir(folder):
-        raise UserError("the output folder %s does not exist. Create it first." % folder)
+    """Refuse to overwrite the new image or its .cue."""
+    check_new_file(output_path)
+    check_new_file(cue_path_for(output_path))
 
 
 def padded_text(line, new_raw):

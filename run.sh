@@ -2,7 +2,7 @@
 # Run subtitles.py with the given arguments, show its output, and save it
 # (errors included) to data/intermediate/run.log, replaced on each run.
 #
-# Example: bash run.sh list data/game/02082.img
+# Example: bash run.sh list ../game/02082.img
 set -o pipefail
 
 project_folder="$(cd "$(dirname "$0")" && pwd)"

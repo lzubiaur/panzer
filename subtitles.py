@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""List and replace movie subtitles in "Azel: Panzer Dragoon RPG" (Japanese, disc 1).
+"""List, export and replace movie subtitles in "Azel: Panzer Dragoon RPG" (Japanese, disc 1).
 
-    python3 subtitles.py movies  data/game/02082.img
-    python3 subtitles.py list    data/game/02082.img [--movie N]
-    python3 subtitles.py replace data/game/02082.img 1 "WIZCORP" data/deliverable/manual.img [--movie N]
+    python3 subtitles.py movies  ../game/02082.img
+    python3 subtitles.py list    ../game/02082.img [--movie N]
+    python3 subtitles.py export  ../game/02082.img [--movie N] [--out FILE]
+    python3 subtitles.py replace ../game/02082.img 1 "WIZCORP" data/deliverable/manual.img [--movie N]
 
 The original image is never changed: `replace` writes a new image and .cue.
 See README.md for the idea and the current limits.
@@ -12,10 +13,12 @@ import argparse
 import logging
 import sys
 
+from lib import html_page, patcher
 from lib.disc_image import DiscImage, image_position
 from lib.errors import UserError
+from lib.movie_font import movie_name, read_movie_font
 from lib.movie_subtitles import MOVIE_FILE_NAME, MovieFile
-from lib import patcher
+from lib.output_files import check_new_file
 from lib.text_codec import encode_text
 
 log = logging.getLogger("subtitles")
@@ -66,6 +69,40 @@ def list_command(args):
                    ("Lines", len(lines))])
 
 
+def export_command(args):
+    check_new_file(args.out)
+    disc, _, movie_file = open_movie_file(args.image)
+    if args.movie is None:
+        movies = list(range(movie_file.movie_count()))
+    else:
+        movie_file.lines(args.movie)              # refuses a movie that does not exist
+        movies = [args.movie]
+
+    sections = []
+    total_lines = 0
+    movies_without_font = []
+    for movie in movies:
+        lines = movie_file.lines(movie)
+        pictures = read_movie_font(disc, movie)
+        if pictures is None:
+            movies_without_font.append(str(movie))
+        sections.append(html_page.movie_section(movie, movie_name(movie), lines, pictures))
+        total_lines += len(lines)
+    log.warning("The shared font (kana) is not read by this tool: kana are drawn as "
+                "empty boxes, the text column shows them")
+
+    with open(args.out, "w", encoding="utf-8") as page:
+        page.write(html_page.build_page(sections))
+    log.info("Wrote %s", args.out)
+
+    print_summary([("Image", args.image),
+                   ("Movies", ", ".join(str(m) for m in movies) if len(movies) < 5
+                    else "%d (0 to %d)" % (len(movies), movies[-1])),
+                   ("Lines", total_lines),
+                   ("Without font", ", ".join(movies_without_font) or "none"),
+                   ("Page", args.out)])
+
+
 def replace_command(args):
     # Check everything we can before the slow copy, so a mistake fails fast.
     patcher.check_output_is_free(args.output)
@@ -105,16 +142,24 @@ def parse_arguments():
     commands = parser.add_subparsers(dest="command", required=True)
 
     movies = commands.add_parser("movies", help="list the movies that have subtitles")
-    movies.add_argument("image", help="raw disc image, e.g. data/game/02082.img")
+    movies.add_argument("image", help="raw disc image, e.g. ../game/02082.img")
     movies.set_defaults(run=movies_command)
 
     listing = commands.add_parser("list", help="list the subtitle lines of one movie")
-    listing.add_argument("image", help="raw disc image, e.g. data/game/02082.img")
+    listing.add_argument("image", help="raw disc image, e.g. ../game/02082.img")
     listing.add_argument("--movie", type=int, default=0, help="movie number (default 0)")
     listing.set_defaults(run=list_command)
 
+    export = commands.add_parser("export", help="write an HTML page with the lines drawn")
+    export.add_argument("image", help="raw disc image, e.g. ../game/02082.img")
+    export.add_argument("--movie", type=int, default=None,
+                        help="movie number (default: all movies)")
+    export.add_argument("--out", default="data/intermediate/subtitles.html",
+                        help="HTML file to write (default data/intermediate/subtitles.html)")
+    export.set_defaults(run=export_command)
+
     replace = commands.add_parser("replace", help="write a copy of the image with one line changed")
-    replace.add_argument("image", help="raw disc image, e.g. data/game/02082.img")
+    replace.add_argument("image", help="raw disc image, e.g. ../game/02082.img")
     replace.add_argument("line", type=int, help="line number, as shown by 'list'")
     replace.add_argument("text", help='new text, uppercase, e.g. "WIZCORP"')
     replace.add_argument("output", help="new image, e.g. data/deliverable/manual.img")

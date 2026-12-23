@@ -1,8 +1,8 @@
 # Movie subtitles: Azel: Panzer Dragoon RPG (Japanese, disc 1)
 
-A small proof of concept that lists the movie subtitles of the game and writes
-a copy of the disc image with one line replaced, for testing in the
-Yabasanshiro emulator. Python 3.8+, standard library only.
+A small proof of concept that lists the movie subtitles of the game, exports
+them to an HTML page with the kanji drawn, and writes a copy of the disc image
+with one line replaced, for testing in the Yabasanshiro emulator. Python 3.8+, standard library only.
 
 ## The idea
 - The disc image is a list of 2352-byte sectors. Each holds 2048 bytes of file
@@ -19,19 +19,23 @@ Yabasanshiro emulator. Python 3.8+, standard library only.
 ## Folders
 | Folder | Contents |
 |---|---|
-| `data/game/` | original game data, read-only, never committed |
+| `../game/` | original game data, outside the project, read-only, never committed |
 | `data/deliverable/` | images made for people to use |
-| `data/intermediate/` | test images and `run.log`, for inspection, never committed |
+| `data/intermediate/` | test images, `run.log`, exported pages, for inspection, never committed |
 
 ## Commands
 ```
-python3 subtitles.py movies  data/game/02082.img
-python3 subtitles.py list    data/game/02082.img [--movie N]
-python3 subtitles.py replace data/game/02082.img 1 "WIZCORP" data/deliverable/manual.img [--movie N]
+python3 subtitles.py movies  ../game/02082.img
+python3 subtitles.py list    ../game/02082.img [--movie N]
+python3 subtitles.py export  ../game/02082.img [--movie N] [--out FILE]
+python3 subtitles.py replace ../game/02082.img 1 "WIZCORP" data/deliverable/manual.img [--movie N]
 ```
 - `movies`: each movie number, its number of lines and its first line.
 - `list`: the lines of one movie (default 0): line number, start and end
   frame, max characters, text.
+- `export`: an HTML page (default `data/intermediate/subtitles.html`) with each
+  line drawn using the movie's font, next to its text. All movies, or one
+  with `--movie`. Use it to read the kanji, shown as `[81xx]` elsewhere.
 - `replace`: writes `manual.img` and `manual.cue`. Load the `.cue` in the
   emulator. The original image is never changed.
 
@@ -39,7 +43,7 @@ Each command logs its steps and ends with a summary. To also save the output
 to `data/intermediate/run.log` (replaced on each run), use `run.sh` with the
 same arguments:
 ```
-bash run.sh list data/game/02082.img
+bash run.sh list ../game/02082.img
 ```
 
 ## Code
@@ -50,6 +54,9 @@ bash run.sh list data/game/02082.img
 | `lib/movie_subtitles.py` | finds the movies and lines in `MOVIE.DAT` |
 | `lib/text_codec.py` | converts text bytes to readable text and back |
 | `lib/patcher.py` | writes the new line into a copy of the image |
+| `lib/movie_font.py` | movie names, and the kanji pictures of each movie's font |
+| `lib/html_page.py` | draws the lines as PNG pictures and builds the page |
+| `lib/output_files.py` | refuses to overwrite an output file |
 | `lib/checksum.py` | CD sector checksums: treat as a black box |
 
 ## Current limits
@@ -58,7 +65,11 @@ bash run.sh list data/game/02082.img
   Shorter text is filled with `00`.
 - Uppercase A-Z, 0-9, space, kana and the punctuation of the shared font only.
 - Kanji can't be written. Existing kanji show as codes such as `[8100]`.
-- Movies are shown by number, not by name.
+- Movies are shown by number; `export` also shows the name (from the old
+  script's list, checked against the fonts of movies 0-11).
+- `export`: kana are drawn as empty boxes (the shared font is not found yet;
+  the text column shows them). Only movies 0-11 have their font on disc 1:
+  for the others, kanji are boxes too.
 - Only tested in an emulator, not on real hardware.
 - An existing output file is never overwritten: delete it or choose another name.
 
@@ -66,5 +77,5 @@ bash run.sh list data/game/02082.img
 - Lowercase letters (the game's font has none).
 - Longer text: move the text and rewrite the pointers.
 - Change the timing (start and end frames).
-- Name each movie (the old script lists 47 names in `MOVIE.DAT` order).
+- Find the shared font, so `export` can draw kana too.
 - Find out whether Yabasanshiro needs the sector checksums at all.
