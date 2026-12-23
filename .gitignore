@@ -1,0 +1,11 @@
+# Original game data: never commit
+data/game/
+
+# Temporary files for inspection
+data/intermediate/
+
+# Disc images are game files, wherever they are written
+*.img
+*.cue
+
+__pycache__/
